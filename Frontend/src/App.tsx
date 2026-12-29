@@ -14,10 +14,14 @@ import {
   User,
   PanelLeftClose,
   ChevronDown,
-  ChevronsUpDown
+  ChevronsUpDown,
+  FileJson,
+  UserCircle
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { applyTheme, getStoredTheme, setTheme } from "@/lib/theme"
+import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuLabel,DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu"
+
 
 // useEffect(() => {
 //   if (!session?.expiresAt) return;
@@ -59,6 +63,15 @@ export default function App() {
   const isAuthPage = location.pathname === "/login";
 
   if (isAuthPage) return <Login />;
+
+  let currentTheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+  const handleThemeToggle = () => {
+    currentTheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+    setTheme(currentTheme === "dark" ? "light" : "dark");
+  };
+
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [isChangePasswordOpen, setisChangePasswordOpen] = useState(false);
 
   return (<div className="min-h-screen bg-background text-foreground">
   {/* Top Bar */}
@@ -145,27 +158,56 @@ export default function App() {
           <div className="h-8 w-px bg-slate-200" />
 
           {/* User Profile */}
-          <button className="flex items-center gap-3
-            rounded-lg p-1.5 transition-colors hover:bg-muted">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-3
+                rounded-lg p-1.5 transition-colors hover:bg-muted">
 
-            <div className="flex h-9 w-9 items-center
-              justify-center rounded-full bg-accent
-              text-xs font-semibold text-accent-foreground">
-              DP
-            </div>
+                <div className="flex h-9 w-9 items-center
+                  justify-center rounded-full bg-accent
+                  text-xs font-semibold text-accent-foreground">
+                  DP
+                </div>
 
-            <div className="hidden text-left sm:block">
-              <p className="text-sm font-medium">
-                Declan
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Administrator
-              </p>
-            </div>
+                <div className="hidden text-left sm:block">
+                  <p className="text-sm font-medium">
+                    Declan
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Administrator
+                  </p>
+                </div>
 
-            <ChevronDown className="hidden h-4 w-4
-              text-slate-400 sm:block" />
-          </button>
+                <ChevronDown className="hidden h-4 w-4
+                  text-slate-400 sm:block" />
+              </button>
+              </DropdownMenuTrigger>
+        
+              <DropdownMenuContent align="end" className="bg-card border-border text-foreground overflow-visible">
+                  <DropdownMenuLabel className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                  User Actions
+                  </DropdownMenuLabel>
+
+                  <DropdownMenuSeparator className="bg-background" />
+
+                  <DropdownMenuItem className="text-xs gap-2 cursor-pointer focus:bg-background focus:text-foreground" onClick={() => handleThemeToggle()}>
+                  <FileJson className="h-3.5 w-3.5 text-muted-foreground" />
+                  Toggle Theme
+                  </DropdownMenuItem>
+                  
+                  <DropdownMenuItem className="text-xs gap-2 cursor-pointer focus:bg-background focus:text-foreground" onClick={() => setisChangePasswordOpen(true)}>
+                  <FileJson className="h-3.5 w-3.5 text-muted-foreground" />
+                  Change Password
+                  </DropdownMenuItem>
+                  
+                  <DropdownMenuSeparator className="bg-background" />
+                  
+                  <DropdownMenuItem className="text-xs gap-2 cursor-pointer text-red-500 focus:bg-red-500/10 focus:text-red-400" onClick={() => setIsConfirmOpen(true)}>
+                  <User className="h-3.5 w-3.5" />
+                  Log Out
+                  </DropdownMenuItem>
+              </DropdownMenuContent>
+              </DropdownMenu>
         </div>
       </div>
     </div>
@@ -210,10 +252,10 @@ export default function App() {
           >
             {active && (
               <span className="absolute bottom-2 left-0
-                top-2 w-[3px] rounded-r-full bg-sidebar-primary" />
+                top-2 w-0.75 rounded-r-full bg-sidebar-primary" />
             )}
 
-            <Icon className="h-[18px] w-[18px] shrink-0" />
+            <Icon className="h-4.5 w-4.5 shrink-0" />
 
             {!collapsed && (
               <span className="truncate">
@@ -227,6 +269,8 @@ export default function App() {
 
     {/* Company Selector */}
     <div className="border-t border-sidebar-border p-3">
+      <DropdownMenu>
+      <DropdownMenuTrigger asChild>
       <button
         className={`flex w-full items-center rounded-lg
           py-2 transition-colors hover:bg-white/5 ${
@@ -255,6 +299,26 @@ export default function App() {
           </>
         )}
       </button>
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent align="end" className="bg-background border-border text-foreground overflow-visible">
+          <DropdownMenuLabel className="text-[10px] uppercase tracking-widest text-muted-foreground">
+          Company Actions
+          </DropdownMenuLabel>
+
+          <DropdownMenuSeparator className="bg-background" />
+
+          <DropdownMenuItem className="text-xs gap-2 cursor-pointer focus:bg-background focus:text-foreground" onClick={() => handleThemeToggle()}>
+          <FileJson className="h-3.5 w-3.5 text-muted-foreground" />
+          User Management
+          </DropdownMenuItem>
+          
+          <DropdownMenuItem className="text-xs gap-2 cursor-pointer focus:bg-background focus:text-foreground" onClick={() => setisChangePasswordOpen(true)}>
+          <FileJson className="h-3.5 w-3.5 text-muted-foreground" />
+          Company Management
+          </DropdownMenuItem>
+      </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   </aside>
 
