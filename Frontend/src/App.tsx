@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Routes, Route, Link, useLocation } from 'react-router-dom'
 import Home from '@/pages/Home'
 import Login from "@/pages/Login"
@@ -12,10 +12,38 @@ import {
   Bell,
   ChevronLeft,
   User,
+  PanelLeftClose,
+  ChevronDown,
+  ChevronsUpDown
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { applyTheme, getStoredTheme, setTheme } from "@/lib/theme"
+
+// useEffect(() => {
+//   if (!session?.expiresAt) return;
+
+//   const expiresAt = new Date(session.expiresAt).getTime();
+//   const remaining = expiresAt - Date.now();
+//   const warningPeriod = 2 * 60 * 1000;
+
+//   setShowSessionWarning(false);
+
+//   const warningTimer = setTimeout(() => {
+//     setShowSessionWarning(true);
+//   }, Math.max(0, remaining - warningPeriod));
+
+//   const expiryTimer = setTimeout(() => {
+//     handleSessionExpired();
+//   }, Math.max(0, remaining));
+
+//   return () => {
+//     clearTimeout(warningTimer);
+//     clearTimeout(expiryTimer);
+//   };
+// }, [session?.expiresAt, handleSessionExpired]);
 
 export default function App() {
+  applyTheme(getStoredTheme());
   const navItems = [
     { label: "Dashboard", to: "/", icon: LayoutDashboard, desc: "Business Overview" },
     { label: "Companies", to: "/companies", icon: Building2, desc: "Manage Companies" },
@@ -32,102 +60,218 @@ export default function App() {
 
   if (isAuthPage) return <Login />;
 
-  return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* Top Bar */}
-      <header className="fixed top-0 left-0 right-0 z-40 h-14 border-b border-border bg-background">
-        <div className="flex h-full">
-          {/* Brand area */}
-          <div
-            className={`flex items-center gap-3 border-r border-sidebar-border bg-sidebar-primary px-4 text-sidebar-primary-foreground transition-all duration-300 ${
-              collapsed ? "w-16 justify-center" : "w-64"
-            }`}
-          >
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setCollapsed(!collapsed)}
-              className="h-8 w-8 text-sidebar-primary-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+  return (<div className="min-h-screen bg-background text-foreground">
+  {/* Top Bar */}
+  <header className="fixed inset-x-0 top-0 z-40 h-16">
+    <div className="flex h-full">
+
+      {/* Brand Area */}
+      <div
+        className={`flex shrink-0 items-center border-b border-sidebar-border
+          bg-sidebar px-4 text-white transition-all duration-300 ${
+          collapsed ? "w-16 justify-center" : "w-64 gap-3"
+        }`}
+      >
+        <Link
+          to="/"
+          className="flex shrink-0 items-center justify-center
+            rounded-lg bg-primary h-9 w-9"
+        >
+          <Building2 className="h-5 w-5" />
+        </Link>
+
+        {!collapsed && (
+          <div className="min-w-0">
+            <Link
+              to="/"
+              className="text-sm font-semibold tracking-tight"
             >
-              {collapsed ? <Menu className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-            </Button>
-
-            {!collapsed && (
-              <Link to="/" className="font-black tracking-tight">
-                Business Panel
-              </Link>
-            )}
+              Business Panel
+            </Link>
+            <p className="text-[11px] text-muted-foreground">
+              Workspace
+            </p>
           </div>
+        )}
+      </div>
 
-          {/* Main topbar */}
-          <div className="flex flex-1 items-center justify-between px-4 bg-sidebar-accent backdrop-blur">
-            <div>
-              <p className="text-sm font-semibold">{pageName}</p>
-              <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                {pageDesc}
+      {/* Main Topbar */}
+      <div className="flex min-w-0 flex-1 items-center
+        justify-between border-b border-border
+        bg-topbar/95 text-topbar-foreground
+        px-6 backdrop-blur-md">
+
+        <div className="flex items-center gap-4">
+
+          {/* Sidebar Toggle */}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setCollapsed(!collapsed)}
+            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+          >
+            {collapsed ? (
+              <Menu className="h-5 w-5" />
+            ) : (
+              <PanelLeftClose className="h-5 w-5" />
+            )}
+          </Button>
+
+          <div className="h-7 w-px bg-slate-200" />
+
+          {/* Page Information */}
+          <div>
+            <p className="text-xs text-muted-foreground">
+              {pageDesc}
+            </p>
+            <p className="text-sm font-semibold">
+              {pageName}
+            </p>
+          </div>
+        </div>
+
+        {/* Topbar Actions */}
+        <div className="flex items-center gap-4">
+
+          {/* Notifications */}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="relative h-9 w-9 text-muted-foreground"
+          >
+            <Bell className="h-5 w-5" />
+          </Button>
+
+          <div className="h-8 w-px bg-slate-200" />
+
+          {/* User Profile */}
+          <button className="flex items-center gap-3
+            rounded-lg p-1.5 transition-colors hover:bg-muted">
+
+            <div className="flex h-9 w-9 items-center
+              justify-center rounded-full bg-accent
+              text-xs font-semibold text-accent-foreground">
+              DP
+            </div>
+
+            <div className="hidden text-left sm:block">
+              <p className="text-sm font-medium">
+                Declan
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Administrator
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon" className="h-8 w-8">
-                <Bell className="h-4 w-4" />
-              </Button>
-
-              <Button variant="outline" className="h-8 gap-2">
-                <User className="h-4 w-4" />
-                <span className="hidden sm:inline text-xs font-medium">Declan</span>
-              </Button>
-            </div>
-          </div>
+            <ChevronDown className="hidden h-4 w-4
+              text-slate-400 sm:block" />
+          </button>
         </div>
-      </header>
-
-      {/* Sidebar */}
-      <aside
-        className={`fixed left-0 top-14 bottom-0 z-30 border-r border-sidebar-border bg-sidebar-primary transition-all duration-300 ${
-          collapsed ? "w-16" : "w-64"
-        }`}
-      >
-        <nav className="p-3 space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = location.pathname === item.to;
-
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
-                  active
-                    ? "bg-primary text-primary-foreground"
-                    : "text-sidebar-primary-foreground/70 hover:bg-primary/70 hover:text-primary-foreground"
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-
-                {!collapsed && (
-                  <span className="font-medium">
-                    {item.label}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-      </aside>
-
-      {/* Content */}
-      <main
-        className={`pt-14 transition-all duration-300 ${
-          collapsed ? "pl-16" : "pl-64"
-        }`}
-      >
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/login" element={<Login />} />
-        </Routes>
-      </main>
+      </div>
     </div>
+  </header>
 
+  {/* Sidebar */}
+  <aside
+    className={`fixed bottom-0 left-0 top-16 z-30
+      flex flex-col bg-sidebar text-slate-300
+      transition-all duration-300 ${
+      collapsed ? "w-16" : "w-64"
+    }`}
+  >
+    <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+
+      {!collapsed && (
+        <p className="mb-3 mt-3 px-3 text-[10px]
+          font-semibold uppercase tracking-widest
+          text-muted-foreground">
+          Workspace
+        </p>
+      )}
+
+      {navItems.map((item) => {
+        const Icon = item.icon;
+        const active = location.pathname === item.to;
+
+        return (
+          <Link
+            key={item.to}
+            to={item.to}
+            title={collapsed ? item.label : undefined}
+            aria-current={active ? "page" : undefined}
+            className={`relative flex h-10 items-center
+              gap-3 rounded-md text-sm transition-colors ${
+              collapsed ? "justify-center" : "px-3"
+            } ${
+              active
+                ? "bg-sidebar-primary/15 font-medium text-sidebar-primary"
+                : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            }`}
+          >
+            {active && (
+              <span className="absolute bottom-2 left-0
+                top-2 w-[3px] rounded-r-full bg-sidebar-primary" />
+            )}
+
+            <Icon className="h-[18px] w-[18px] shrink-0" />
+
+            {!collapsed && (
+              <span className="truncate">
+                {item.label}
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+
+    {/* Company Selector */}
+    <div className="border-t border-sidebar-border p-3">
+      <button
+        className={`flex w-full items-center rounded-lg
+          py-2 transition-colors hover:bg-white/5 ${
+          collapsed ? "justify-center" : "gap-3 px-2"
+        }`}
+      >
+        <div className="flex h-8 w-8 shrink-0 items-center
+          justify-center rounded-lg bg-slate-700
+          text-xs font-semibold text-white">
+          BP
+        </div>
+
+        {!collapsed && (
+          <>
+            <div className="min-w-0 flex-1 text-left">
+              <p className="truncate text-xs font-medium text-white">
+                My Company
+              </p>
+              <p className="text-[10px] text-slate-400">
+                Switch workspace
+              </p>
+            </div>
+
+            <ChevronsUpDown className="h-4 w-4
+              shrink-0 text-muted-foreground" />
+          </>
+        )}
+      </button>
+    </div>
+  </aside>
+
+  {/* Page Content */}
+  <main
+    className={`min-h-screen pt-16
+      transition-all duration-300 ${
+      collapsed ? "pl-16" : "pl-64"
+    }`}
+  >
+    <div className="p-6">
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/login" element={<Login />} />
+      </Routes>
+    </div>
+  </main>
+</div>
   )
 };

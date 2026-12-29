@@ -7,7 +7,9 @@ services:
       - ACCEPT_EULA=Y
       - MSSQL_SA_PASSWORD=${DB_PASSWORD} # Match your appsettings.json
     ports:
-      - "1433:1433"
+      - "127.0.0.1:1433:1433"
+    volumes:
+      - sql_data:/var/opt/mssql
 
   api:
     build: 
@@ -50,3 +52,5 @@ services:
           target: /app
           ignore:
             - node_modules/
+volumes:
+  sql_data:
