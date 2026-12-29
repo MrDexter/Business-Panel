@@ -21,9 +21,6 @@ services:
       - ConnectionStrings__DefaultConnection=${CONNECTION_STRING}
       - AuthTokens__ClientSecret=${AuthTokens__ClientSecret}
       - AuthTokens__MasterToken=${AuthTokens__MasterToken}
-      - Jwt__Audience=${Jwt__Audience}
-      - Jwt__Issuer=${Jwt__Issuer}
-      - Jwt__Key=${JWT_KEY}
     depends_on:
       - db
     develop:

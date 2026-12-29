@@ -1,6 +1,88 @@
+using Scalar.AspNetCore;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.OpenApi;
+using Microsoft.OpenApi;
+using Microsoft.EntityFrameworkCore;
+
+using BusinessPanel.Endpoints;
+using BusinessPanel.Services;
+
+
 var builder = WebApplication.CreateBuilder(args);
+
+var connectionString =
+    builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException(
+        "Database connection string is missing.");
+
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(connectionString));
+
+builder.Services
+    .AddAuthentication(
+        CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "__Host-BusinessPanel.Session";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.Path = "/";
+
+        options.ExpireTimeSpan = TimeSpan.FromMinutes(15);
+        options.SlidingExpiration = true;
+    });
+
+builder.Services.AddOpenApi();
+builder.Services.AddAuthorization();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<ILoggingService, LoggingService>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<ICompanyService, CompanyService>();
+
+builder.Services.AddOpenApi(options => {
+    options.AddDocumentTransformer((document, context, cancellationToken) => {
+        document.Info.Title = "Business Panel API";
+        document.Info.Version = "v0.0.0";
+        document.Info.Description = "Service to view, update and export Buesiness Panel data. This API is intended for internal use only.";
+        document.Tags = new HashSet<OpenApiTag>
+        {
+            new() { Name = "Authentication", Description = "User authentication and session management." },
+            new() { Name = "Company Management", Description = "Company configuration and membership management." },
+            new() { Name = "User Management", Description = "User accounts, invitations and account administration." },
+            new() { Name = "Permissions", Description = "Company-specific user permissions and access control." },
+            new() { Name = "Customer Management", Description = "Customer records and associated business information." },
+            new() { Name = "Supplier Management", Description = "Supplier records and associated business information." },
+            new() { Name = "Product Management", Description = "Products, services and pricing management." },
+            new() { Name = "Invoice Management", Description = "Invoice creation, management and export." },
+            new() { Name = "Expense Management", Description = "Business expenses and associated records." },
+            new() { Name = "Audit Logs", Description = "Security events, user activity and business audit trails." }
+        };
+        return Task.CompletedTask;
+    });
+});
+
+// Cors for Frontend Support
+builder.Services.AddCors(options => {
+    options.AddDefaultPolicy(policy => {
+        policy.WithOrigins("http://localhost:5173", "https://ops.decspage.com")
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
+    });
+});
+
 var app = builder.Build();
 
-app.MapGet("/", () => "Hello World!");
+app.UseCors(); 
+app.UseAuthentication();
+app.UseAuthorization();    
+app.MapOpenApi();
+app.MapScalarApiReference();
+app.MapAuthEndpoints();
+app.MapCompanyManagementEndpoints();
+app.MapUserManagementEndpoints();
+
+app.MapGet("/", () => Results.Redirect("/scalar/")).ExcludeFromDescription();
 
 app.Run();
