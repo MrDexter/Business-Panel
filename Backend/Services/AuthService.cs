@@ -8,16 +8,16 @@ using BusinessPanel.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 
 namespace BusinessPanel.Services;
 
 public interface IAuthService
 {
-    Task <bool> GenerateGUID (HttpContext context, string id);
-    Task <bool> DeleteGUID (HttpContext context, string guid);
-    Task<LoginResponse> RefreshToken (HttpContext context, string guid);
-    Task <LoginResponse> AuthenticateUser (string username, string password, HttpContext context);
-    Task LogoutUser (HttpContext context);
+    Task<AuthUserResponse> GetCurrentUserAsync(ClaimsPrincipal principal);
+    Task <LoginResponse> LoginUserAsync(LoginRequest request);
+    Task LogoutUserAsync();
     Task<string> ResetPassword (ResetPassword req, HttpContext context);
     Task<bool> ChangePassword (ChangePassword req, HttpContext context);
     Task<UserDetails> GetUserDetails (string column, string filter);
@@ -31,7 +31,8 @@ public class AuthService : IAuthService
     public readonly ILoggingService logging;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
-    public AuthService(IConfiguration config, ILogger<AuthService> logger, ILoggingService loggingService, UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager)
+    private readonly ApplicationDbContext _dbContext;
+    public AuthService(IConfiguration config, ILogger<AuthService> logger, ILoggingService loggingService, UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, ApplicationDbContext dbContext)
     {
         connectionString = config.GetConnectionString("DefaultConnection")
         ?? throw new InvalidOperationException("Missing Default Connection");
@@ -40,104 +41,69 @@ public class AuthService : IAuthService
         logging = loggingService;
         _userManager = userManager;
         _signInManager = signInManager;
+        _dbContext = dbContext;
     }
 
-    public async Task<bool> GenerateGUID (HttpContext context, string id)
+    public async Task<AuthUserResponse> GetCurrentUserAsync(ClaimsPrincipal principal)
     {
-        var guid = Guid.NewGuid().ToString();
-        var expiry = DateTime.UtcNow.AddHours(24);
-        using var connection = new SqlConnection(connectionString);
-        {
-          await connection.OpenAsync();
-          var sql = "UPDATE users SET refreshToken = @guid, refreshTokenExpiry = @expiry WHERE steamid = @steamid AND isActive = 1";
-          using var command = new SqlCommand(sql, connection);
-          command.Parameters.AddWithValue("@guid", guid);
-          command.Parameters.AddWithValue("@expiry", expiry);
-          command.Parameters.AddWithValue("@steamid", id);
-          int reader = await command.ExecuteNonQueryAsync();
-          if (reader == 0)
-            {
-                return false;
-            };
-          var cookieOptions = new CookieOptions
-          {
-              HttpOnly = true,
-              Secure = true,
-              SameSite = SameSiteMode.None,
-              Domain = context.Request.Host.Host.Contains("localhost") ? null : ".decspage.com",
-              Expires = DateTime.UtcNow.AddHours(24)
-          };
-          context.Response.Cookies.Append("refreshToken", guid, cookieOptions);
-          return true;
-        };
+        var user = await _userManager.GetUserAsync(principal);
+
+        if (user is null || !user.IsActive)
+            return null;
+
+        var companyUser = await _dbContext.CompanyUsers
+            .AsNoTracking()
+            .Include(x => x.Company)
+            .FirstOrDefaultAsync(x =>
+                x.UserId == user.Id &&
+                x.IsActive &&
+                x.Company.IsActive);
+
+        if (companyUser is null)
+            return null;
+
+        var permissions = JsonSerializer.Deserialize<string[]>(
+            companyUser.Permissions) ?? Array.Empty<string>();
+
+        return new AuthUserResponse(
+            user.Id,
+            user.FirstName,
+            user.LastName,
+            user.Email ?? string.Empty,
+            companyUser.CompanyId,
+            companyUser.Company.Name,
+            companyUser.IsOwner,
+            permissions
+        );
     }
-    public async Task<bool> DeleteGUID (HttpContext context, string guid)
+
+    public async Task<LoginResponse> LoginUserAsync(LoginRequest request)
     {
-        using var connection = new SqlConnection(connectionString);
+        var user = await _userManager.FindByEmailAsync(request.Username);
+
+        if (user is null || !user.IsActive)
         {
-          await connection.OpenAsync();
-          var sql = "UPDATE users SET refreshToken = null, refreshTokenExpiry = null WHERE refreshToken = @guid AND isActive = 1";
-          using var command = new SqlCommand(sql, connection);
-          command.Parameters.AddWithValue("@guid", guid);
-          int reader = await command.ExecuteNonQueryAsync();
-          if (reader == 0)
-            {
-                return false;
-            };
-            context.Response.Cookies.Delete("refreshToken", new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = true,
-                SameSite = SameSiteMode.None,
-                Domain = context.Request.Host.Host.Contains("localhost") ? null : ".decspage.com",
-            });
-          return true;
-        };
-    }
-    public async Task<LoginResponse> RefreshToken (HttpContext context, string guid)
-    {
-            var userDetails = await GetUserDetails("RefreshToken", guid) ?? throw new UnauthorizedAccessException("User Not Found!");
-            var success = await GenerateGUID(context, userDetails.Email);
-            if (success)
-            {
-                var token = "";
-                var permissionsList = new Permissions(
-                    AppPermissions.AdminPermissions   
-                );
-                var data = new LoginResponse(token, permissionsList);
-                return data;
-            };
-            throw new InvalidOperationException("Failed to Generate GUID");
-    }
-    public async Task<LoginResponse> AuthenticateUser (string username, string password, HttpContext context)
-    {
-        var userDetails = await GetUserDetails("Username", username) ?? throw new UnauthorizedAccessException("Username Not Found!");
-        if (!BCrypt.Net.BCrypt.Verify(password, userDetails.PasswordHash))
-        {
-            throw new UnauthorizedAccessException("Password is Incorrect!");
+            throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
-        var success = await GenerateGUID(context, userDetails.Email);
-        if (success)
-        {
-            var token = "";
-            var permissionsList = new Permissions(
-                AppPermissions.AdminPermissions   
-            );
-            var data = new LoginResponse(token, permissionsList);
-            await logging.AuditLog("Logged In", null!, userDetails.Email, "");
-            return data;
-        };
-        
-        throw new InvalidOperationException("GUID Failed to Generate!");
-    }  
+        var result = await _signInManager.PasswordSignInAsync(
+            user,
+            request.Password,
+            isPersistent: false,
+            lockoutOnFailure: true
+        );
 
-    public async Task LogoutUser(HttpContext context)
-    {
-        if (context.Request.Cookies.TryGetValue("refreshToken", out var guid))
+        if (!result.Succeeded)
         {
-            await DeleteGUID(context, guid);
+            throw new UnauthorizedAccessException("Invalid email or password.");
         }
+
+        return new LoginResponse("Login successful.");
+    }
+
+    public async Task LogoutUserAsync()
+    {
+        await _signInManager.SignOutAsync();
     }
 
     public async Task<string> ResetPassword(ResetPassword req, HttpContext context)

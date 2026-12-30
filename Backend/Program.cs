@@ -59,6 +59,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 builder.Services.AddOpenApi();
 builder.Services.AddAuthorization();
+builder.Services.AddValidation();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ILoggingService, LoggingService>();
 builder.Services.AddScoped<IUserService, UserService>();

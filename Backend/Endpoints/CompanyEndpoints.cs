@@ -13,20 +13,13 @@ public static class CompanyManagementEndpoints
     {
         var group = app.MapGroup("/company").WithTags("Company Management");
 
-        group.MapPost("/createCompany", async (string ID, string username, HttpContext context, ICompanyService company) =>
-        {
-            try {
-                var password = await company.CreateCompany(ID, username, false, context);
-                return Results.Ok( new { password = password});
-            } catch (ApiException error)
-            {
-                return Results.Conflict(new { message = error.Message, code = error.Code });
-            };
-        })
-        .RequireAuthorization("Staff")
-        .WithSummary("Create a User")
-        .WithDescription("Create a User. Requires a Vaid JWT Token")
-        .Produces(200);
+        group.MapPost("/register", async (RegisterCompanyRequest request, ICompanyService service) =>
+            await service.RegisterCompanyAsync(request)
+        )
+        .WithName("RegisterCompany")
+        .WithTags("Company Management")
+        .WithSummary("Register a new company and owner account")
+        .AllowAnonymous();
 
         group.MapPost("/deleteUser", async (string id, HttpContext context, ICompanyService company) =>
         {

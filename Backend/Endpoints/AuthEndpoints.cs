@@ -9,65 +9,61 @@ namespace BusinessPanel.Endpoints;
 
 public static class AuthEndpoints
 {
-    public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
+    public static object MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/auth").WithTags("Authentication");
 
-/*         group.MapPost("/generateToken", (HttpContext ctx, IAuthenticationService auth) =>
-        {
-            // var result = auth.GenerateToken(ctx);
-            Results.Ok();
-        })
-        .RequireAuthorization()
-        .WithSummary("Generate a JWT Token")
-        .WithDescription("Generate a new JWT Token with specified params. Requires Auth Secret")
-        .Produces(200); */
 
-        group.MapPost("/refreshToken", async(HttpContext context, IAuthService auth) =>
+        //group.MapPost("/refreshToken", async(HttpContext context, IAuthService auth) =>
+        //{
+        //    if (!context.Request.Cookies.TryGetValue("refreshToken", out var oldGuid))
+        //    {
+        //        return Results.Unauthorized(); // no token exists, user needs to log back in
+        //    };
+        //    try {
+        //        var data = await auth.RefreshToken(context, oldGuid);
+        //        return Results.Ok(data);
+        //    } catch (InvalidOperationException error)
+        //    {
+        //        return Results.Json(new { message = error.Message}, statusCode: 500);
+        //    }
+        //})
+        //.WithSummary("Refresh a JWT Token")
+        //.WithDescription("Refresh a JWT Token. Requires JWT Token")
+        //.Produces<LoginResponse>(200);
+
+        group.MapGet("/me", async (HttpContext context, IAuthService auth) =>
         {
-            if (!context.Request.Cookies.TryGetValue("refreshToken", out var oldGuid))
+            var user = await auth.GetCurrentUserAsync(context.User);
+
+            return user is null ? Results.Unauthorized() : Results.Ok(user);
+        })
+        .RequireAuthorization();       
+
+        group.MapPost("/login", async (LoginRequest request, IAuthService auth) =>
+        {
+            try
             {
-                return Results.Unauthorized(); // no token exists, user needs to log back in
-            };
-            try {
-                var data = await auth.RefreshToken(context, oldGuid);
+                var data = await auth.LoginUserAsync(request);
                 return Results.Ok(data);
-            } catch (InvalidOperationException error)
+            }
+            catch (UnauthorizedAccessException error)
             {
-                return Results.Json(new { message = error.Message}, statusCode: 500);
+                return Results.Json(new { message = error.Message },statusCode: 401);
             }
         })
-        .WithSummary("Refresh a JWT Token")
-        .WithDescription("Refresh a JWT Token. Requires JWT Token")
-        .Produces<LoginResponse>(200);
+        .AllowAnonymous();
 
-        group.MapPost("/login", async (LoginRequest req, IAuthService auth, HttpContext context) =>
+        group.MapPost("/logout", async (IAuthService auth) =>
         {
-            try {
-                var data = await auth.AuthenticateUser(req.Username, req.Password, context);
-                return Results.Ok(data);   
-            } catch (UnauthorizedAccessException error)
-            {
-                return Results.BadRequest(new {message = error.Message});
-            } catch (InvalidOperationException error)
-            {
-                return Results.Json(new { message = error.Message}, statusCode: 500);
-            }
-        })
-        .AllowAnonymous()
-        .WithSummary("Login")
-        .WithDescription("Login to a User Account. Requires Username and Password")
-        .Produces(200);
+            await auth.LogoutUserAsync();
 
-        group.MapPost("/logout", async (IAuthService auth, HttpContext context) =>
-        {
-           await auth.LogoutUser(context);
-           return Results.Ok(new { message = "Logged out" });   
+            return Results.Ok(new
+            {
+                message = "Logged out successfully."
+            });
         })
-        .AllowAnonymous()
-        .WithSummary("Logout")
-        .WithDescription("Logout a User Account. Wipes the GUID Cookie")
-        .Produces(200);
+        .RequireAuthorization();
 
         group.MapPost("/resetPassword", async (ResetPassword req, IAuthService auth, HttpContext context) =>
         {

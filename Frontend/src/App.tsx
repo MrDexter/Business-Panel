@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Routes, Route, Link, useLocation } from 'react-router-dom'
+import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom'
 import Home from '@/pages/Home'
-import Login from "@/pages/Login"
+import Auth from "@/pages/Auth"
+import { Button } from "@/components/ui/button";
+import { applyTheme, getStoredTheme, setTheme } from "@/lib/theme"
+import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuLabel,DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu"
 import {
   LayoutDashboard,
   Building2,
@@ -18,9 +21,7 @@ import {
   FileJson,
   UserCircle
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { applyTheme, getStoredTheme, setTheme } from "@/lib/theme"
-import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuLabel,DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu"
+import { useAuth } from '@/lib/authContext';
 
 
 // useEffect(() => {
@@ -47,31 +48,44 @@ import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuLabel,Drop
 // }, [session?.expiresAt, handleSessionExpired]);
 
 export default function App() {
-  applyTheme(getStoredTheme());
-  const navItems = [
-    { label: "Dashboard", to: "/", icon: LayoutDashboard, desc: "Business Overview" },
-    { label: "Companies", to: "/companies", icon: Building2, desc: "Manage Companies" },
-    { label: "Users", to: "/users", icon: Users, desc: "Manage Users" },
-    { label: "Transactions", to: "/transactions", icon: Receipt, desc: "View Transactions" },
-    { label: "Settings", to: "/settings", icon: Settings, desc: "System Configuration" },
-  ];
-  const [collapsed, setCollapsed] = useState(false);
-  const location = useLocation();
+    applyTheme(getStoredTheme());
+    const navItems = [
+        { label: "Dashboard", to: "/", icon: LayoutDashboard, desc: "Business Overview" },
+        { label: "Companies", to: "/companies", icon: Building2, desc: "Manage Companies" },
+        { label: "Users", to: "/users", icon: Users, desc: "Manage Users" },
+        { label: "Transactions", to: "/transactions", icon: Receipt, desc: "View Transactions" },
+        { label: "Settings", to: "/settings", icon: Settings, desc: "System Configuration" },
+    ];
+    const [collapsed, setCollapsed] = useState(false);
+    const location = useLocation();
 
-  const pageName = location.pathname === "/" ? "Dashboard" : location.pathname.substring(1).charAt(0).toUpperCase() + location.pathname.substring(2);
-  const pageDesc = navItems.find(item => item.to === location.pathname)?.desc || "";
-  const isAuthPage = location.pathname === "/login";
+    const pageName = location.pathname === "/" ? "Dashboard" : location.pathname.substring(1).charAt(0).toUpperCase() + location.pathname.substring(2);
+    const pageDesc = navItems.find(item => item.to === location.pathname)?.desc || "";
+    const isAuthPage = location.pathname === "/login";
+    const { user, isAuthenticated, logout } = useAuth();
 
-  if (isAuthPage) return <Login />;
+    const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+    const [isChangePasswordOpen, setisChangePasswordOpen] = useState(false);
+    const navigate = useNavigate();
+     useEffect(() => {
+         if (isAuthenticated) {
+             navigate("/", { replace: true });
+         }
+     }, [isAuthenticated, navigate]);
+
+    if (isAuthPage) return <Auth />;
 
   let currentTheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
   const handleThemeToggle = () => {
     currentTheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
     setTheme(currentTheme === "dark" ? "light" : "dark");
-  };
+    };
 
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const [isChangePasswordOpen, setisChangePasswordOpen] = useState(false);
+    const handleLogout = async () => {
+        await logout();
+        navigate("/login", { replace: true });
+    };
+
 
   return (<div className="min-h-screen bg-background text-foreground">
   {/* Top Bar */}
@@ -171,7 +185,7 @@ export default function App() {
 
                 <div className="hidden text-left sm:block">
                   <p className="text-sm font-medium">
-                    Declan
+                    <p>{user?.firstName} {user?.lastName}</p>
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     Administrator
@@ -202,7 +216,7 @@ export default function App() {
                   
                   <DropdownMenuSeparator className="bg-background" />
                   
-                  <DropdownMenuItem className="text-xs gap-2 cursor-pointer text-red-500 focus:bg-red-500/10 focus:text-red-400" onClick={() => setIsConfirmOpen(true)}>
+                  <DropdownMenuItem className="text-xs gap-2 cursor-pointer text-red-500 focus:bg-red-500/10 focus:text-red-400" onClick={() => handleLogout()}>
                   <User className="h-3.5 w-3.5" />
                   Log Out
                   </DropdownMenuItem>
@@ -287,7 +301,7 @@ export default function App() {
           <>
             <div className="min-w-0 flex-1 text-left">
               <p className="truncate text-xs font-medium text-white">
-                My Company
+                <p>{user?.companyName}</p>
               </p>
               <p className="text-[10px] text-slate-400">
                 Switch workspace
@@ -332,7 +346,7 @@ export default function App() {
     <div className="p-6">
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/login" element={<Login />} />
+        <Route path="/login" element={<Auth />} />
       </Routes>
     </div>
   </main>
