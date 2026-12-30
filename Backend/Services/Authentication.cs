@@ -1,12 +1,13 @@
-using Microsoft.Data.SqlClient;
-using BusinessPanel.Models;
-using BusinessPanel.Constants;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
-using Microsoft.AspNetCore.Authorization;
-using BCrypt.Net;
-using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using BCrypt.Net;
+using BusinessPanel.Constants;
+using BusinessPanel.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
 
 namespace BusinessPanel.Services;
 
@@ -28,13 +29,17 @@ public class AuthService : IAuthService
     private readonly string expectedSecret;
     private readonly ILogger<AuthService> _logger;
     public readonly ILoggingService logging;
-    public AuthService(IConfiguration config, ILogger<AuthService> logger, ILoggingService loggingService)
+    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly SignInManager<ApplicationUser> _signInManager;
+    public AuthService(IConfiguration config, ILogger<AuthService> logger, ILoggingService loggingService, UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager)
     {
         connectionString = config.GetConnectionString("DefaultConnection")
         ?? throw new InvalidOperationException("Missing Default Connection");
         expectedSecret = config["AuthTokens:ClientSecret"]!;  
         _logger = logger;
         logging = loggingService;
+        _userManager = userManager;
+        _signInManager = signInManager;
     }
 
     public async Task<bool> GenerateGUID (HttpContext context, string id)
