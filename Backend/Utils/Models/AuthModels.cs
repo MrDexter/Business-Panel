@@ -18,8 +18,7 @@ public record LoginRequest(
 );
 
 public record LoginResponse(
-    string Token,
-    Permissions Permissions
+    string Message
 );
 
 public record ResetPassword(
@@ -31,4 +30,23 @@ public record ChangePassword(
     string OldPassword,
     string NewPassword,
     string ConfirmNewPassword
+);
+
+public record RegisterCompanyRequest(
+    string CompanyName,
+    string FirstName,
+    string LastName,
+    string Email,
+    string Password
+);
+
+public record AuthUserResponse(
+    string Id,
+    string FirstName,
+    string LastName,
+    string Email,
+    Guid CompanyId,
+    string CompanyName,
+    bool IsOwner,
+    string[] Permissions
 );
