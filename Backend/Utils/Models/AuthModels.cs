@@ -21,15 +21,23 @@ public record LoginResponse(
     string Message
 );
 
-public record ResetPassword(
-    string Password,
-    string ConfirmPassword
+public record ForgotPasswordRequest(
+    string Email
 );
 
-public record ChangePassword(
-    string OldPassword,
-    string NewPassword,
-    string ConfirmNewPassword
+public record ResetPasswordRequest(
+    string Email,
+    string Token,
+    string NewPassword
+);
+
+public record ChangePasswordRequest(
+    string CurrentPassword,
+    string NewPassword
+);
+
+public record PasswordResponse(
+    string Message
 );
 
 public record RegisterCompanyRequest(
@@ -48,5 +56,6 @@ public record AuthUserResponse(
     Guid CompanyId,
     string CompanyName,
     bool IsOwner,
-    string[] Permissions
+    string[] Permissions,
+    DateTimeOffset? ExpiresAt
 );

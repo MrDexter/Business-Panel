@@ -6,9 +6,9 @@ import {
     useCallback,
     type ReactNode
 } from "react";
-import { useNavigate } from 'react-router-dom'
 
 import { apiFetch } from "@/lib/api";
+import { toast } from "sonner";
 
 export interface AuthUser {
     id: string;
@@ -19,6 +19,7 @@ export interface AuthUser {
     companyName: string;
     isOwner: boolean;
     permissions: string[];
+    expiresAt: string | null;
 }
 
 interface AuthContextType {
@@ -33,39 +34,43 @@ const AuthContext = createContext<AuthContextType | undefined>(
     undefined
 );
 
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+
 
     const [user, setUser] = useState<AuthUser | null>(null);
     const [isLoading, setIsLoading] = useState(true);
-    const navigate = useNavigate();
 
     const refreshUser = useCallback(async () => {
         const res = await apiFetch("GET", "/auth/me");
+
         if (res.status === 401) {
-            setUser(null)
-            navigate("/login");
+            setUser(null);
             return;
         }
 
         if (!res.ok) {
-            navigate("/login");
             throw new Error("Unable to retrieve user context");
         }
 
         const data: AuthUser = await res.json();
 
         setUser(data);
+        if (data?.expiresAt) {
+            const remaining = new Date(data.expiresAt).getTime() - Date.now();
+
+            console.log("Session remaining:", Math.floor(remaining / 1000));
+        }
     }, []);
 
     const logout = async () => {
         const res = await apiFetch("POST", "/auth/logout");
 
-        if (!res.ok && res.status === 401) {
-            throw new Error("Unable to Sign Out");
+        if (!res.ok && res.status !== 401) {
+            throw new Error("Unable to sign out");
         }
 
         setUser(null);
-        navigate("/login");
     };
 
     useEffect(() => {
@@ -73,6 +78,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .catch(console.error)
             .finally(() => setIsLoading(false));
     }, [refreshUser]);
+
+    useEffect(() => {
+        if (!user?.expiresAt) return;
+
+        const remaining =
+            new Date(user.expiresAt).getTime() - Date.now();
+
+        const warningTimer = setTimeout(() => {
+            toast.warning("Your session is about to expire.");
+        }, Math.max(0, remaining - 120_000));
+
+        const expiryTimer = setTimeout(() => {
+            void refreshUser().catch(console.error);
+        }, Math.max(0, remaining));
+
+        return () => {
+            clearTimeout(warningTimer);
+            clearTimeout(expiryTimer);
+        };
+    }, [user?.expiresAt, refreshUser]);
 
     return (
         <AuthContext.Provider

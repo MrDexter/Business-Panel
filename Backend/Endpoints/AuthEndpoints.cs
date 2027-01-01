@@ -13,32 +13,13 @@ public static class AuthEndpoints
     {
         var group = app.MapGroup("/auth").WithTags("Authentication");
 
-
-        //group.MapPost("/refreshToken", async(HttpContext context, IAuthService auth) =>
-        //{
-        //    if (!context.Request.Cookies.TryGetValue("refreshToken", out var oldGuid))
-        //    {
-        //        return Results.Unauthorized(); // no token exists, user needs to log back in
-        //    };
-        //    try {
-        //        var data = await auth.RefreshToken(context, oldGuid);
-        //        return Results.Ok(data);
-        //    } catch (InvalidOperationException error)
-        //    {
-        //        return Results.Json(new { message = error.Message}, statusCode: 500);
-        //    }
-        //})
-        //.WithSummary("Refresh a JWT Token")
-        //.WithDescription("Refresh a JWT Token. Requires JWT Token")
-        //.Produces<LoginResponse>(200);
-
         group.MapGet("/me", async (HttpContext context, IAuthService auth) =>
         {
-            var user = await auth.GetCurrentUserAsync(context.User);
+            var user = await auth.GetCurrentUserAsync(context);
 
             return user is null ? Results.Unauthorized() : Results.Ok(user);
         })
-        .RequireAuthorization();       
+        .RequireAuthorization();
 
         group.MapPost("/login", async (LoginRequest request, IAuthService auth) =>
         {
@@ -49,7 +30,7 @@ public static class AuthEndpoints
             }
             catch (UnauthorizedAccessException error)
             {
-                return Results.Json(new { message = error.Message },statusCode: 401);
+                return Results.Json(new { message = error.Message }, statusCode: 401);
             }
         })
         .AllowAnonymous();
@@ -65,43 +46,49 @@ public static class AuthEndpoints
         })
         .RequireAuthorization();
 
-        group.MapPost("/resetPassword", async (ResetPassword req, IAuthService auth, HttpContext context) =>
+        group.MapPost("/forgot-password", async (ForgotPasswordRequest request,IAuthService auth) =>
         {
-            if (!context.Request.Cookies.TryGetValue("refreshToken", out var Guid))
-            {
-                return Results.Unauthorized(); // no token exists, user needs to log back in
-            };
-            try {
-                var token = await auth.ResetPassword(req, context);
-                return Results.Ok(new {message = "Password Updated Successfully", token = token});
-            } catch (InvalidDataException ex) {
-                return Results.BadRequest(new {message = ex.Message}); 
-            };
+            return Results.Ok(await auth.ForgotPasswordAsync(request));
         })
-        .RequireAuthorization()
-        .WithSummary("Reset Password")
-        .WithDescription("Reset Password Without Old Password.")
-        .Produces(200);
+        .AllowAnonymous();
 
-        group.MapPost("/changePassword", async (ChangePassword req, IAuthService auth, HttpContext context) =>
+        group.MapPost("/reset-password", async (ResetPasswordRequest request, IAuthService auth) =>
         {
-            if (!context.Request.Cookies.TryGetValue("refreshToken", out var Guid))
+            try
             {
-                return Results.Unauthorized(); // no token exists, user needs to log back in
-            };
-            try {
-                await auth.ChangePassword(req, context); 
-                return Results.Ok(new {message = "Password Updated Successfully"});
-            } catch (InvalidDataException ex) {
-                return Results.BadRequest(new {message = ex.Message}); 
-            };
+                return Results.Ok(await auth.ResetPasswordAsync(request));
+            }
+            catch (UnauthorizedAccessException error)
+            {
+                return Results.BadRequest(new { message = error.Message });
+            }
+            catch (InvalidOperationException error)
+            {
+                return Results.BadRequest(new { message = error.Message });
+            }
         })
-        .RequireAuthorization()
-        .WithSummary("Change User Password")
-        .WithDescription("Change a Users Password. Requires a Valid JWT Token")
-        .Produces(200);
+        .AllowAnonymous();
+
+        group.MapPost("/change-password", async (ChangePasswordRequest request, IAuthService auth, HttpContext context) =>
+        {
+            try
+            {
+                return Results.Ok(
+                    await auth.ChangePasswordAsync(request, context.User)
+                );
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Unauthorized();
+            }
+            catch (InvalidOperationException error)
+            {
+                return Results.BadRequest(new { message = error.Message });
+            }
+        })
+        .RequireAuthorization();
 
 
         return app;
-    }  
+    }
 }

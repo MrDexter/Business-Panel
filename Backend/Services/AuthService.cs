@@ -10,17 +10,18 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authentication;
 
 namespace BusinessPanel.Services;
 
 public interface IAuthService
 {
-    Task<AuthUserResponse> GetCurrentUserAsync(ClaimsPrincipal principal);
-    Task <LoginResponse> LoginUserAsync(LoginRequest request);
+    Task<AuthUserResponse?> GetCurrentUserAsync(HttpContext context);
+    Task<LoginResponse> LoginUserAsync(LoginRequest request);
     Task LogoutUserAsync();
-    Task<string> ResetPassword (ResetPassword req, HttpContext context);
-    Task<bool> ChangePassword (ChangePassword req, HttpContext context);
-    Task<UserDetails> GetUserDetails (string column, string filter);
+    Task<PasswordResponse> ForgotPasswordAsync(ForgotPasswordRequest request);
+    Task<PasswordResponse> ResetPasswordAsync(ResetPasswordRequest request);
+    Task<PasswordResponse> ChangePasswordAsync(ChangePasswordRequest request, ClaimsPrincipal principal);
 }
 
 public class AuthService : IAuthService
@@ -36,7 +37,7 @@ public class AuthService : IAuthService
     {
         connectionString = config.GetConnectionString("DefaultConnection")
         ?? throw new InvalidOperationException("Missing Default Connection");
-        expectedSecret = config["AuthTokens:ClientSecret"]!;  
+        expectedSecret = config["AuthTokens:ClientSecret"]!;
         _logger = logger;
         logging = loggingService;
         _userManager = userManager;
@@ -44,9 +45,9 @@ public class AuthService : IAuthService
         _dbContext = dbContext;
     }
 
-    public async Task<AuthUserResponse> GetCurrentUserAsync(ClaimsPrincipal principal)
+    public async Task<AuthUserResponse?> GetCurrentUserAsync(HttpContext context)
     {
-        var user = await _userManager.GetUserAsync(principal);
+        var user = await _userManager.GetUserAsync(context.User);
 
         if (user is null || !user.IsActive)
             return null;
@@ -65,6 +66,8 @@ public class AuthService : IAuthService
         var permissions = JsonSerializer.Deserialize<string[]>(
             companyUser.Permissions) ?? Array.Empty<string>();
 
+        var authentication = await context.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+
         return new AuthUserResponse(
             user.Id,
             user.FirstName,
@@ -73,13 +76,15 @@ public class AuthService : IAuthService
             companyUser.CompanyId,
             companyUser.Company.Name,
             companyUser.IsOwner,
-            permissions
+            permissions,
+            authentication.Properties?.ExpiresUtc
         );
     }
 
     public async Task<LoginResponse> LoginUserAsync(LoginRequest request)
     {
         var user = await _userManager.FindByEmailAsync(request.Username);
+
 
         if (user is null || !user.IsActive)
         {
@@ -106,125 +111,79 @@ public class AuthService : IAuthService
         await _signInManager.SignOutAsync();
     }
 
-    public async Task<string> ResetPassword(ResetPassword req, HttpContext context)
+    public async Task<PasswordResponse> ForgotPasswordAsync(ForgotPasswordRequest request)
     {
-        if (!context.Request.Cookies.TryGetValue("refreshToken", out var guid))
-        {   
-            throw new InvalidDataException("Session token not found!");  
-        };
-        if (req.Password != req.ConfirmPassword)
+        var user = await _userManager.FindByEmailAsync(request.Email);
+
+        if (user is not null && user.IsActive)
         {
-            throw new InvalidDataException("Passwords do not match");
-        };
-        var hashedPass = BCrypt.Net.BCrypt.HashPassword(req.Password);
-        using (var connection = new SqlConnection(connectionString))
-        {
-            await connection.OpenAsync();
-            var sql = "UPDATE users SET PasswordHash = @pass, changePassword = 0 WHERE RefreshToken = @guid AND isActive = 1";
-            using var command = new SqlCommand(sql, connection);
-            command.Parameters.AddWithValue("@pass", hashedPass);
-            command.Parameters.AddWithValue("@guid", guid);
-            int reader = await command.ExecuteNonQueryAsync();
-            if (reader == 0)
-            {
-                throw new InvalidDataException("Session not found or expired");
-            };
-        };
-        var userDetails = await GetUserDetails("RefreshToken", guid!) ?? throw new InvalidDataException("Error Fetching user details");
-        // var token = await GenerateToken(context, userDetails);
-        await logging.AuditLog("Password Reset", null!, userDetails.Email, "");
-        return "token"!;
-    }
-    public async Task<bool> ChangePassword(ChangePassword req, HttpContext context)
-    {
-        if (!context.Request.Cookies.TryGetValue("refreshToken", out var guid))
-        {   
-            throw new InvalidDataException("Session token not found!");  
-        };
-        var userDetails = await GetUserDetails("RefreshToken", guid!) ?? throw new InvalidDataException("Error Updating User");
-        if (!BCrypt.Net.BCrypt.Verify(req.OldPassword, userDetails.PasswordHash))
-        {
-            throw new InvalidDataException("Old Password is incorrect!");
-        }        
-        if (req.NewPassword != req.ConfirmNewPassword)
-        {
-            throw new InvalidDataException("Passwords do not match");
-        };
-        var hashedPass = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
-        using (var connection = new SqlConnection(connectionString))
-        {
-            await connection.OpenAsync();
-            var sql = "UPDATE users SET PasswordHash = @pass, changePassword = 0 WHERE RefreshToken = @guid AND isActive = 1";
-            using var command = new SqlCommand(sql, connection);
-            command.Parameters.AddWithValue("@pass", hashedPass);
-            command.Parameters.AddWithValue("@guid", guid);
-            int reader = await command.ExecuteNonQueryAsync();
-            if (reader > 0)
-            {
-                await logging.AuditLog("Password Change", null!, userDetails.Email, "");
-                return true; 
-            };
-            throw new InvalidDataException("Session not found or expired");
-        };
-    }
-    public async Task<UserDetails> GetUserDetails(string column, string filter)
-    {       
-        var allowedColumns = new[] { "Username", "SteamID", "RefreshToken" };
-        if (!allowedColumns.Contains(column)) {
-            throw new ArgumentException("Invalid search column.");
+            var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+
+            // TODO: Encode token and send password reset email.
         }
-        using (var connection = new SqlConnection(connectionString))
-        {
-            await connection.OpenAsync();
-            var sql = $"SELECT id, Username, PasswordHash, AdminLevel, SteamID, changePassword, steamName, isActive FROM users WHERE {column} = @filter";
-            using var command = new SqlCommand(sql, connection); 
-            command.Parameters.AddWithValue("@filter", filter);
-            using var reader = await command.ExecuteReaderAsync();
-            if (await reader.ReadAsync())
-            {
-                if (!Convert.ToBoolean(reader["isActive"])) throw new UnauthorizedAccessException("Account is disabled!");
-                return new UserDetails(
-                    int.Parse(reader["id"].ToString() ?? string.Empty),
-                    reader["Username"].ToString() ?? string.Empty,
-                    reader["PasswordHash"].ToString() ?? string.Empty,
-                    reader["changePassword"].ToString() ?? string.Empty
-                );
-            };
-            return null!;
-        };
+
+        return new PasswordResponse(
+            "If an account exists, a password reset link will be sent."
+        );
     }
 
-/*     public async Task<IResult> OldGenerateToken(UserDetails userDetails)
+    public async Task<PasswordResponse> ResetPasswordAsync(ResetPasswordRequest request)
     {
-        if (!ctx.Request.Headers.TryGetValue("X-Auth-Secret", out var provided) ||
-            !string.Equals(provided, expectedSecret, StringComparison.Ordinal))
+        var user = await _userManager.FindByEmailAsync(request.Email);
+
+        if (user is null || !user.IsActive)
         {
-            return Results.Unauthorized();
-        };
+            throw new UnauthorizedAccessException(
+                "Invalid password reset request."
+            );
+        }
 
-        var name  = ctx.Request.Query["name"].ToString();
-        var group = ctx.Request.Query["group"].ToString();
-        var perm = ctx.Request.Query["perms"].ToString();
+        var result = await _userManager.ResetPasswordAsync(
+            user,
+            request.Token,
+            request.NewPassword
+        );
 
-        var claims = new[]
+        if (!result.Succeeded)
         {
-            new Claim(ClaimTypes.Name, name),
-            new Claim("side", group),
-            new Claim("scope", perm)
-        };
+            throw new InvalidOperationException(
+                "Unable to reset password."
+            );
+        }
 
-        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        return new PasswordResponse(
+            "Password reset successfully."
+        );
+    }
 
-        var token = new JwtSecurityToken(
-            issuer: "UserLogin",
-            audience: "UserLogin",
-            claims: claims,
-            expires: DateTime.UtcNow.AddHours(1),
-            signingCredentials: creds);
+    public async Task<PasswordResponse> ChangePasswordAsync(ChangePasswordRequest request, ClaimsPrincipal principal)
+    {
+        var user = await _userManager.GetUserAsync(principal);
 
-        return Results.Ok(new
+        if (user is null || !user.IsActive)
         {
-            token = new JwtSecurityTokenHandler().WriteToken(token)
-        }); 
-    }  */
+            throw new UnauthorizedAccessException(
+                "Invalid user."
+            );
+        }
+
+        var result = await _userManager.ChangePasswordAsync(
+            user,
+            request.CurrentPassword,
+            request.NewPassword
+        );
+
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException(
+                string.Join(" ", result.Errors.Select(e => e.Description))
+            );
+        }
+
+        await _signInManager.RefreshSignInAsync(user);
+
+        return new PasswordResponse(
+            "Password changed successfully."
+        );
+    }
 }

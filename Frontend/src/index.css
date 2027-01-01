@@ -54,6 +54,7 @@
 
 
 :root {
+  color-scheme: light;
   /* Main content */
   --background: oklch(0.9762 0.0041 271.37);
   --foreground: oklch(0.2077 0.0398 265.75);
@@ -104,6 +105,7 @@
 
 
 .dark {
+  color-scheme: dark;
   /* Main content */
   --background: oklch(0.2000 0.0216 263.90);
   --foreground: oklch(0.9842 0.0034 247.86);
@@ -162,4 +164,12 @@
   html {
     @apply font-sans;
     }
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--foreground) !important;
+    -webkit-box-shadow: 0 0 0 1000px var(--background) inset !important;
+    caret-color: var(--foreground);
 }

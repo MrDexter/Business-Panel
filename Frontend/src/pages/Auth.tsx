@@ -1,45 +1,34 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 
 // Components
 // import { toast } from "sonner";
-import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Button } from '@/components/ui/button'
 // import { apiFetch } from "@/lib/api"
 // import { useAuth } from "@/lib/AuthContext"
 import { Card, CardTitle, CardHeader, CardContent } from '@/components/ui/card';
-import { useNavigate } from 'react-router-dom';
 import {
     Layers,
     ShieldCheck,
     Building2,
-    ArrowRight,
     Moon,
     Sun
 } from "lucide-react";
-import { setTheme } from "@/lib/theme"
-import LoginForm from "@/components/auth/login"
-import RegisterForm from "@/components/auth/register"
+import { setTheme, getStoredTheme } from "@/lib/theme"
+import LoginForm from "@/components/auth/Login"
+import RegisterForm from "@/components/auth/Register"
+import ForgotPassForm from "@/components/auth/ForgotPass"
 
 export default function Auth() {
-    const navigate = useNavigate();
-    const [user, setUser] = useState(null);
-    const [mode, setMode] = useState<"login" | "register">("login");
-    const isLogin = mode === "login";
+    const [mode, setMode] = useState<"login" | "register" | "forgot-password">("login");
+    const isLogin = mode !== "register";
 
-    useEffect(() => {
-        if (user) {
-            navigate("/");
-        }
-    }, [user, navigate]);
 
-    let currentTheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
     const handleThemeToggle = () => {
-        currentTheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
-        setTheme(currentTheme === "dark" ? "light" : "dark");
+        setTheme(getStoredTheme() === "dark" ? "light" : "dark");
     };
 
-    return ( 
+    return (
 
         <div className="relative min-h-screen flex flex-col bg-background">
 
@@ -158,11 +147,39 @@ export default function Auth() {
                             </p>
                         </CardHeader>
                         <CardContent className="px-8 pb-8">
-                            {isLogin ? (
-                                <LoginForm />
-                            ) : (
-                                <RegisterForm />
+                            {mode === "login" && (
+                                <>
+                                    <LoginForm />
+
+                                    <div className="flex justify-end mt-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setMode("forgot-password")}
+                                            className="text-xs text-primary hover:underline"
+                                        >
+                                            Forgot password?
+                                        </button>
+                                    </div>
+                                </>
                             )}
+
+                            {mode === "forgot-password" && (
+                                <>
+                                    <ForgotPassForm />
+
+                                    <div className="flex justify-end mt-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setMode("login")}
+                                            className="text-xs text-primary hover:underline"
+                                        >
+                                            Go Back
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+
+                            {mode === "register" && <RegisterForm />}
 
                             <div className="mt-7 pt-6 border-t border-border text-center space-y-1">
 
