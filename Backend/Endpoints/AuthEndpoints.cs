@@ -48,7 +48,8 @@ public static class AuthEndpoints
                 return Results.Json(new { message = error.Message }, statusCode: 401);
             }
         })
-        .AllowAnonymous();
+        .AllowAnonymous()
+        .RequireRateLimiting("authentication");
 
         group.MapPost("/logout", async (IAuthService auth) =>
         {
@@ -82,7 +83,8 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { message = error.Message });
             }
         })
-        .AllowAnonymous();
+        .AllowAnonymous()
+        .RequireRateLimiting("authentication");
 
         group.MapPost("/change-password", async (ChangePasswordRequest request, IAuthService auth, HttpContext context) =>
         {

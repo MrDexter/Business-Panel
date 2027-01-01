@@ -5,9 +5,9 @@ using Microsoft.OpenApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Azure.Communication.Email;
-
 using BusinessPanel.Endpoints;
 using BusinessPanel.Services;
+using Microsoft.AspNetCore.RateLimiting;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -87,6 +87,19 @@ builder.Services.AddSingleton<EmailClient>(services =>
     return new EmailClient(connectionString);
 });
 
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+
+    options.AddFixedWindowLimiter("authentication", limiter =>
+    {
+        limiter.PermitLimit = 5;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+});
+
 builder.Services.AddOpenApi();
 builder.Services.AddAuthorization();
 builder.Services.AddValidation();
@@ -143,6 +156,7 @@ app.MapScalarApiReference();
 app.MapAuthEndpoints();
 app.MapCompanyManagementEndpoints();
 app.MapUserManagementEndpoints();
+app.UseRateLimiter();
 
 app.MapGet("/", () => Results.Redirect("/scalar/")).ExcludeFromDescription();
 

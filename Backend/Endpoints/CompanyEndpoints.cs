@@ -19,7 +19,8 @@ public static class CompanyManagementEndpoints
         .WithName("RegisterCompany")
         .WithTags("Company Management")
         .WithSummary("Register a new company and owner account")
-        .AllowAnonymous();
+        .AllowAnonymous()
+        .RequireRateLimiting("authentication");
 
         group.MapPost("/deleteUser", async (string id, HttpContext context, ICompanyService company) =>
         {
