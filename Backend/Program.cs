@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
+using Azure.Communication.Email;
 
 using BusinessPanel.Endpoints;
 using BusinessPanel.Services;
@@ -46,28 +47,45 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
-        options.Cookie.Name = "__Host-BusinessPanel.Session";
-        options.Cookie.HttpOnly = true;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-        options.Cookie.SameSite = SameSiteMode.Strict;
-        options.Cookie.Path = "/";
+    options.Cookie.Name = "__Host-BusinessPanel.Session";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.Path = "/";
 
-        options.ExpireTimeSpan = TimeSpan.FromMinutes(1);
-        options.SlidingExpiration = true;
+    options.ExpireTimeSpan = TimeSpan.FromMinutes(15);
+    options.SlidingExpiration = true;
 
-        options.Events.OnRedirectToLogin = context =>
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return Task.CompletedTask;
-        };
+    options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
 
-        options.Events.OnRedirectToAccessDenied = context =>
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return Task.CompletedTask;
-        };
-    });
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
+});
 
+builder.Services.Configure<DataProtectionTokenProviderOptions>(
+    options =>
+    {
+        options.TokenLifespan = TimeSpan.FromMinutes(30);
+    }
+);
+
+builder.Services.AddSingleton<EmailClient>(services =>
+{
+    var configuration = services.GetRequiredService<IConfiguration>();
+
+    var connectionString = configuration["Email:ConnectionString"]
+        ?? throw new InvalidOperationException(
+            "Email connection string is missing.");
+
+    return new EmailClient(connectionString);
+});
 
 builder.Services.AddOpenApi();
 builder.Services.AddAuthorization();
@@ -76,9 +94,13 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ILoggingService, LoggingService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<ICompanyService, CompanyService>();
+builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<IEmailTemplateService, EmailTemplateService>();
 
-builder.Services.AddOpenApi(options => {
-    options.AddDocumentTransformer((document, context, cancellationToken) => {
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, context, cancellationToken) =>
+    {
         document.Info.Title = "Business Panel API";
         document.Info.Version = "v0.0.0";
         document.Info.Description = "Service to view, update and export Buesiness Panel data. This API is intended for internal use only.";
@@ -100,8 +122,10 @@ builder.Services.AddOpenApi(options => {
 });
 
 // Cors for Frontend Support
-builder.Services.AddCors(options => {
-    options.AddDefaultPolicy(policy => {
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+    {
         policy.WithOrigins("http://localhost:5173", "https://ops.decspage.com")
               .AllowAnyHeader()
               .AllowAnyMethod()
@@ -111,9 +135,9 @@ builder.Services.AddCors(options => {
 
 var app = builder.Build();
 
-app.UseCors(); 
+app.UseCors();
 app.UseAuthentication();
-app.UseAuthorization();    
+app.UseAuthorization();
 app.MapOpenApi();
 app.MapScalarApiReference();
 app.MapAuthEndpoints();

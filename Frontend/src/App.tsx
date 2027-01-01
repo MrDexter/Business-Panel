@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Routes, Route, Link, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom'
 import Home from '@/pages/Home'
 import Auth from "@/pages/Auth"
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,8 @@ import {
 import { useAuth } from '@/lib/authContext';
 import ChangePasswordModal from './components/modals/ChangePassword';
 import { Toaster } from "@/components/ui/sonner"
+import { toast } from "sonner";
+import { ResetPasswordModal } from './components/modals/ResetPassword';
 
 export default function App() {
     applyTheme(getStoredTheme());
@@ -36,16 +38,37 @@ export default function App() {
     ];
     const [collapsed, setCollapsed] = useState(false);
     const location = useLocation();
+    const navigate = useNavigate();
 
     const pageName = location.pathname === "/" ? "Dashboard" : location.pathname.substring(1).charAt(0).toUpperCase() + location.pathname.substring(2);
     const pageDesc = navItems.find(item => item.to === location.pathname)?.desc || "";
-    const isAuthPage = location.pathname === "/login";
     const { user, isAuthenticated, logout, isLoading } = useAuth();
 
     // const [isConfirmOpen, setIsConfirmOpen] = useState(false);
     const [isChangePasswordOpen, setisChangePasswordOpen] = useState(false);
 
-    if (isAuthPage && !isAuthenticated) return <Auth />;
+    const [passwordReset, setPasswordReset] = useState<{
+        email: string;
+        token: string;
+    } | null>(null);
+
+    useEffect(() => {
+        if (location.pathname !== "/reset-password") return;
+
+        const params = new URLSearchParams(location.search);
+
+        const email = params.get("email");
+        const token = params.get("token");
+
+        if (email && token) {
+            setPasswordReset({ email, token });
+        } else {
+            toast.error("Invalid password reset link.");
+        }
+
+        navigate("/", { replace: true });
+
+    }, [location.pathname, location.search, navigate]);
 
     const handleThemeToggle = () => {
         setTheme(getStoredTheme() === "dark" ? "light" : "dark");
@@ -213,7 +236,7 @@ export default function App() {
                                         to={item.to}
                                         title={collapsed ? item.label : undefined}
                                         aria-current={active ? "page" : undefined}
-                                        className={`relative flex h-10 items-centergap-3 rounded-md text-sm transition-colors ${collapsed ? "justify-center" : "px-3"
+                                        className={`relative flex h-10 items-center gap-3 rounded-md text-sm transition-colors ${collapsed ? "justify-center" : "px-3"
                                             } ${active
                                                 ? "bg-sidebar-primary/15 font-medium text-sidebar-primary"
                                                 : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
@@ -312,7 +335,6 @@ export default function App() {
                     </motion.div>
                 )}
             </AnimatePresence>
-            );
 
             {/* Page Content */}
             <main
@@ -322,6 +344,9 @@ export default function App() {
             >
                 <div className="p-6">
                     <ChangePasswordModal open={isChangePasswordOpen} setOpen={setisChangePasswordOpen} />
+                    {passwordReset && (
+                        <ResetPasswordModal email={passwordReset.email} token={passwordReset.token} onClose={() => setPasswordReset(null)} />
+                    )}
                     <Routes>
                         <Route path="/" element={<Home />} />
                         {/* <Route path="/login" element={<Auth />} /> */}

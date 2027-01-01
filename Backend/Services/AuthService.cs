@@ -11,12 +11,16 @@ using Microsoft.Data.SqlClient;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace BusinessPanel.Services;
 
 public interface IAuthService
 {
     Task<AuthUserResponse?> GetCurrentUserAsync(HttpContext context);
+    Task<DateTimeOffset> ExtendSessionAsync(HttpContext context);
     Task<LoginResponse> LoginUserAsync(LoginRequest request);
     Task LogoutUserAsync();
     Task<PasswordResponse> ForgotPasswordAsync(ForgotPasswordRequest request);
@@ -27,22 +31,29 @@ public interface IAuthService
 public class AuthService : IAuthService
 {
     private readonly string connectionString;
-    private readonly string expectedSecret;
     private readonly ILogger<AuthService> _logger;
     public readonly ILoggingService logging;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly ApplicationDbContext _dbContext;
-    public AuthService(IConfiguration config, ILogger<AuthService> logger, ILoggingService loggingService, UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, ApplicationDbContext dbContext)
+    private readonly IOptionsMonitor<CookieAuthenticationOptions> _cookieOptions;
+    private readonly IEmailTemplateService _emailTemplateService;
+    private readonly IEmailService _emailService;
+    private readonly IConfiguration _configuration;
+    public AuthService(IConfiguration config, ILogger<AuthService> logger, ILoggingService loggingService, UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, ApplicationDbContext dbContext, IOptionsMonitor<CookieAuthenticationOptions> cookieOptions, IEmailTemplateService emailTemplateService, IEmailService emailService)
     {
         connectionString = config.GetConnectionString("DefaultConnection")
         ?? throw new InvalidOperationException("Missing Default Connection");
-        expectedSecret = config["AuthTokens:ClientSecret"]!;
+        _configuration = config;
         _logger = logger;
         logging = loggingService;
         _userManager = userManager;
         _signInManager = signInManager;
         _dbContext = dbContext;
+        _cookieOptions = cookieOptions;
+        _emailTemplateService = emailTemplateService;
+        _emailService = emailService;
+
     }
 
     public async Task<AuthUserResponse?> GetCurrentUserAsync(HttpContext context)
@@ -79,6 +90,33 @@ public class AuthService : IAuthService
             permissions,
             authentication.Properties?.ExpiresUtc
         );
+    }
+
+    public async Task<DateTimeOffset> ExtendSessionAsync(HttpContext context)
+    {
+        var user = await _userManager.GetUserAsync(context.User);
+
+        if (user is null || !user.IsActive)
+            throw new UnauthorizedAccessException();
+
+        var lifetime = _cookieOptions
+            .Get(IdentityConstants.ApplicationScheme)
+            .ExpireTimeSpan;
+
+        var now = DateTimeOffset.UtcNow;
+        var expiresAt = now.Add(lifetime);
+
+        await _signInManager.SignInAsync(
+            user,
+            new AuthenticationProperties
+            {
+                IsPersistent = false,
+                IssuedUtc = now,
+                ExpiresUtc = expiresAt
+            }
+        );
+
+        return expiresAt;
     }
 
     public async Task<LoginResponse> LoginUserAsync(LoginRequest request)
@@ -119,7 +157,37 @@ public class AuthService : IAuthService
         {
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
 
-            // TODO: Encode token and send password reset email.
+            var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+
+            var frontendUrl = _configuration["App:FrontendUrl"]
+                ?? throw new InvalidOperationException("Frontend URL is missing.");
+
+            var resetUrl = QueryHelpers.AddQueryString($"{frontendUrl.TrimEnd('/')}/reset-password",
+                new Dictionary<string, string?>
+                {
+                    ["email"] = user.Email,
+                    ["token"] = encodedToken
+                }
+            );
+
+            const string subject = "Reset your Business Panel password";
+
+            var html = await _emailTemplateService.RenderAsync(
+                "PasswordReset",
+                subject,
+                new Dictionary<string, string>
+                {
+                    ["FirstName"] = user.FirstName,
+                    ["ResetUrl"] = resetUrl,
+                    ["ExpiryMinutes"] = "30"
+                }
+            );
+
+            await _emailService.SendEmailAsync(
+                user.Email!,
+                subject,
+                html
+            );
         }
 
         return new PasswordResponse(
@@ -138,22 +206,30 @@ public class AuthService : IAuthService
             );
         }
 
+        var token = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(request.Token));
+
         var result = await _userManager.ResetPasswordAsync(
             user,
-            request.Token,
+            token,
             request.NewPassword
         );
 
         if (!result.Succeeded)
         {
+            if (result.Errors.Any(x => x.Code == "InvalidToken"))
+            {
+                throw new InvalidOperationException(
+                    "This password reset link is invalid or has expired. " +
+                    "Please request a new one."
+                );
+            }
+
             throw new InvalidOperationException(
-                "Unable to reset password."
+                string.Join(" ", result.Errors.Select(x => x.Description))
             );
         }
 
-        return new PasswordResponse(
-            "Password reset successfully."
-        );
+        return new PasswordResponse("Password reset successfully.");
     }
 
     public async Task<PasswordResponse> ChangePasswordAsync(ChangePasswordRequest request, ClaimsPrincipal principal)

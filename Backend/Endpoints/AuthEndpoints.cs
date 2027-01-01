@@ -21,6 +21,21 @@ public static class AuthEndpoints
         })
         .RequireAuthorization();
 
+        group.MapPost("/extend-session", async (HttpContext context, IAuthService auth) =>
+        {
+            try
+            {
+                var expiresAt = await auth.ExtendSessionAsync(context);
+
+                return Results.Ok(new { expiresAt });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Unauthorized();
+            }
+        })
+        .RequireAuthorization();
+
         group.MapPost("/login", async (LoginRequest request, IAuthService auth) =>
         {
             try
@@ -46,7 +61,7 @@ public static class AuthEndpoints
         })
         .RequireAuthorization();
 
-        group.MapPost("/forgot-password", async (ForgotPasswordRequest request,IAuthService auth) =>
+        group.MapPost("/forgot-password", async (ForgotPasswordRequest request, IAuthService auth) =>
         {
             return Results.Ok(await auth.ForgotPasswordAsync(request));
         })

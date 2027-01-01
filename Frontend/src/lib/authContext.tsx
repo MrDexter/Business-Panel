@@ -9,6 +9,7 @@ import {
 
 import { apiFetch } from "@/lib/api";
 import { toast } from "sonner";
+import { SessionExpiryModal } from "@/components/modals/SessionExiring";
 
 export interface AuthUser {
     id: string;
@@ -37,9 +38,9 @@ const AuthContext = createContext<AuthContextType | undefined>(
 
 export function AuthProvider({ children }: { children: ReactNode }) {
 
-
     const [user, setUser] = useState<AuthUser | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [showSessionWarning, setShowSessionWarning] = useState(false);
 
     const refreshUser = useCallback(async () => {
         const res = await apiFetch("GET", "/auth/me");
@@ -73,6 +74,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
     };
 
+    const extendSession = async () => {
+        const res = await apiFetch("POST", "/auth/extend-session");
+
+        if (res.status === 401) {
+            setUser(null);
+            return;
+        }
+
+        if (!res.ok) {
+            throw new Error("Unable to extend session");
+        }
+
+        const { expiresAt } = await res.json();
+
+        setUser(previous =>
+            previous ? { ...previous, expiresAt } : null
+        );
+        setShowSessionWarning(false);
+
+        toast.success("Session extended successfully.");
+    }
+
     useEffect(() => {
         refreshUser()
             .catch(console.error)
@@ -80,13 +103,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, [refreshUser]);
 
     useEffect(() => {
+        setShowSessionWarning(false);
+
         if (!user?.expiresAt) return;
 
         const remaining =
             new Date(user.expiresAt).getTime() - Date.now();
 
         const warningTimer = setTimeout(() => {
-            toast.warning("Your session is about to expire.");
+            setShowSessionWarning(true);
         }, Math.max(0, remaining - 120_000));
 
         const expiryTimer = setTimeout(() => {
@@ -109,7 +134,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 logout
             }}>
             {children}
+            {user?.expiresAt && (
+                <SessionExpiryModal open={showSessionWarning} expiresAt={user.expiresAt} onExtend={extendSession} onLogout={logout} />
+            )}
         </AuthContext.Provider>
+
+
     );
 }
 
